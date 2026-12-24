@@ -37,9 +37,9 @@ a = Analysis(  # noqa: F821
 
 def wanted(dest):
     d = dest.replace("\\", "/").lower()
-    if "webview/lib/" in d and (not WIN or d.endswith(".jar") or "/win-x86/" in d or "/win-arm" in d):
-        return False        # pywebview ships every platform's libraries together
-    return True
+    # pywebview ships every platform's libraries together. On Windows keep runtimes/ for all three
+    # architectures: it looks each one up at startup and fails if any is missing.
+    return "webview/lib/" not in d or (WIN and not d.endswith(".jar"))
 
 
 a.datas = [x for x in a.datas if wanted(x[0])]

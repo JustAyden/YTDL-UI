@@ -218,9 +218,9 @@ def _setup_logging(data_path: str) -> None:
     logging.getLogger("waitress.queue").setLevel(logging.WARNING)
 
 
-def _message(text: str) -> None:
+def _message(text: str, dialog: bool = True) -> None:
     log.error(text)
-    if IS_WINDOWS:
+    if IS_WINDOWS and dialog:
         import ctypes
         ctypes.windll.user32.MessageBoxW(None, text, "YTDL-UI", 0x10)
     elif sys.stderr is not None:
@@ -277,7 +277,8 @@ def main(argv: list[str] | None = None) -> int:
         return _run(args, data_path, instance, started)
     except Exception as exc:
         log.exception("Startup failed")
-        _message(f"YTDL-UI couldn't start: {exc}\n\nDetails are in {os.path.join(data_path, 'app.log')}")
+        _message(f"YTDL-UI couldn't start: {exc}\n\nDetails are in {os.path.join(data_path, 'app.log')}",
+                 dialog=not args.self_test)
         return 1
     finally:
         instance.release()
@@ -292,7 +293,8 @@ def _run(args: Any, data_path: str, instance: Instance, started: float) -> int:
         from webview.platforms import winforms
         if winforms.renderer != "edgechromium":     # the fallback is Internet Explorer, which can't run the UI
             _message("YTDL-UI needs Microsoft Edge WebView2, which this PC doesn't have.\n\n"
-                     f"Install the Evergreen runtime from {WEBVIEW2_URL} and start YTDL-UI again.")
+                     f"Install the Evergreen runtime from {WEBVIEW2_URL} and start YTDL-UI again.",
+                     dialog=not args.self_test)
             return 1
 
     from waitress.server import create_server

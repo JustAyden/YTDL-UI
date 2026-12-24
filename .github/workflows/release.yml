@@ -8,6 +8,11 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      desktop_only:
+        description: Only build the desktop apps
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -21,6 +26,7 @@ concurrency:
 jobs:
   binaries:
     name: ${{ matrix.target }}
+    if: ${{ !inputs.desktop_only }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -134,6 +140,7 @@ jobs:
 
   docker:
     name: Docker image (amd64 + arm64)
+    if: ${{ !inputs.desktop_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

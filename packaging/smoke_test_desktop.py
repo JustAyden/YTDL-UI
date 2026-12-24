@@ -29,16 +29,19 @@ def main(path: str) -> int:
         assert yt.returncode == 0 and yt.stdout.strip()[:4].isdigit(), "bundled yt-dlp failed"
 
         data, result = os.path.join(work, "data"), os.path.join(work, "result.json")
-        run = subprocess.run([exe, "--data-dir", data, "--self-test", result], timeout=180)
+        try:
+            code = subprocess.run([exe, "--data-dir", data, "--self-test", result], timeout=120).returncode
+        except subprocess.TimeoutExpired:
+            code = "none, it hung"
         log = os.path.join(data, "app.log")
         if os.path.exists(log):
             with open(log, encoding="utf-8") as fh:
                 print(fh.read())
-        assert os.path.exists(result), f"no result (exit code {run.returncode})"
+        assert os.path.exists(result), f"no result (exit code: {code})"
         with open(result, encoding="utf-8") as fh:
             res = json.load(fh)
         print(f"{size:.1f} MB", res)
-        assert run.returncode == 0 and res["ok"], "self-test failed"
+        assert code == 0 and res["ok"], "self-test failed"
         print("desktop smoke test passed")
         return 0
     finally:
