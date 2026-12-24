@@ -75,6 +75,9 @@ jobs:
         run: python -m pip install -r requirements-desktop.txt pyinstaller pillow psutil
       - name: Build
         run: python packaging/build.py --desktop
+      - name: Install ffmpeg for the real download test
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg
       - name: Smoke test (opens the real window)
         run: python packaging/smoke_test_desktop.py dist/ytdl-ui-desktop-${{ matrix.target }}${{ matrix.ext }}
       - uses: actions/upload-artifact@v4

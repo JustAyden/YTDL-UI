@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.6.0] — unreleased
+## [2.6.0] — 2026-12-23
 
 ### New
 - **Desktop app for Windows and macOS.** YTDL-UI in its own window, with no console, browser tab,
