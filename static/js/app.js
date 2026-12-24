@@ -1013,7 +1013,15 @@ function renderAdmin(st, jobList) {
         after: (r) => { if (r.ok && r.restart) { alertBox($("admin-msg"), "info", "Restarting… the page will reload.", true); waitForRestart(); } } })
       : h("a", { class: "btn btn-small btn-secondary", href: app.url || "#", target: "_blank", rel: "noopener", text: "Release notes" }))
     : null;
-  const ytLine = `${yt.current || "not installed"}${yt.update_available ? ` → ${yt.latest}` : ""}`;
+  const ytLine = !yt.current ? "not installed" : yt.update_available ? `${yt.current} → ${yt.latest} available` : yt.current;
+  const ytSub = [yt.kind, `updates via ${yt.method}${yt.auto ? " (automatic)" : ""}`, `checked ${ago(yt.checked_at)}`,
+    yt.last_result && `last update: ${yt.last_result.replace(/^yt-dlp /, "")}`, yt.error].filter(Boolean).join(" · ");
+  // Never force from here: the server checks first, so a current yt-dlp isn't reinstalled
+  // and running downloads aren't interrupted without asking.
+  const ytAction = yt.up_to_date ? h("span", { class: "up-to-date" }, h("span", { class: "msr", text: "check" }), "Up to date")
+    : yt.method === "manual" ? null
+    : adminAction(!yt.current ? "Install" : yt.update_available ? "Update" : "Check & update", "api/admin/update-ytdlp",
+        { cls: yt.update_available ? "btn-primary" : "btn-secondary" });
   const ff = st.ffmpeg;
 
   panel.replaceChildren(
@@ -1022,8 +1030,7 @@ function renderAdmin(st, jobList) {
       h("div", { class: "modal-section-title", text: "Versions" }),
       h("div", { class: "kv" },
         row("YTDL-UI", appLine, `${app.method} install · checked ${ago(app.checked_at)}${app.error ? " · " + app.error : ""}`, appAction),
-        row("yt-dlp", ytLine, `${yt.kind} · updates via ${yt.method}${yt.auto ? " (automatic)" : ""}${yt.last_result ? " · " + yt.last_result : ""}`,
-          adminAction(yt.update_available ? "Update" : "Update now", "api/admin/update-ytdlp", { cls: yt.update_available ? "btn-primary" : "btn-secondary", body: { force: !yt.update_available } })),
+        row("yt-dlp", ytLine, ytSub, ytAction),
         row("ffmpeg", ff.version || (ff.install?.state === "running" ? "installing…" : "not found"), ff.path || (ff.install?.error || ""),
           !ff.path && ff.installable ? adminAction("Install", "api/admin/install-ffmpeg") : null),
         row("JS runtime", st.js_runtime.name || "none", st.js_runtime.path || "deno or node lets yt-dlp unlock YouTube's best formats"),

@@ -1,11 +1,12 @@
 import io
 import time
 import socket
+import types
 import zipfile
 
 from ytdlui import updater
 from ytdlui.relay import TokenStore, _direct_ok, _valid_range
-from ytdlui.updater import AppUpdater, parse_sums, parse_version
+from ytdlui.updater import AppUpdater, YtdlpUpdater, parse_sums, parse_version
 from ytdlui.ziputil import stream_zip
 
 
@@ -29,6 +30,81 @@ def test_app_update_status(settings, monkeypatch):
     assert st["update_available"] and st["latest"] == "v9.0.0" and not st["can_apply"]
     monkeypatch.setattr(updater, "http_json", lambda url, timeout=20: {"tag_name": "v1.2.1-rc", "assets": []})
     assert not up.check()["update_available"]
+
+
+class _FakeYtDlp:
+    """Just enough of YtDlp for the updater; ``installs`` is the version an upgrade leads to."""
+
+    def __init__(self, version, installs=None, kind="pip"):
+        self.current, self.installs = version, installs or version
+        self.tools = types.SimpleNamespace(ytdlp_kind=kind, ytdlp_location="/venv/bin/python")
+
+    def version(self):
+        return self.current
+
+    def refresh(self):
+        self.current = self.installs
+
+
+def _ytdlp_updater(settings, monkeypatch, fake, latest):
+    """An updater whose GitHub check answers ``latest`` (or raises it) and that counts pip runs."""
+    def http_json(url, timeout=20):
+        if isinstance(latest, Exception):
+            raise latest
+        return {"tag_name": latest}
+
+    up = YtdlpUpdater(settings, fake, lambda: True)
+    runs = []
+    monkeypatch.setattr(updater, "http_json", http_json)
+    monkeypatch.setattr(updater, "pip_can_write", lambda: True)
+    monkeypatch.setattr(up, "_pip_upgrade", lambda: runs.append(1))
+    return up, runs
+
+
+def test_ytdlp_status_unknown_until_checked(settings, monkeypatch):
+    up, _ = _ytdlp_updater(settings, monkeypatch, _FakeYtDlp("2026.12.12"), "2026.12.12")
+    st = up.status()
+    assert not st["up_to_date"] and not st["update_available"] and st["checked_at"] is None
+    st = up.check()
+    assert st["up_to_date"] and not st["update_available"] and st["checked_at"]
+
+
+def test_ytdlp_current_is_not_reinstalled(settings, monkeypatch):
+    up, runs = _ytdlp_updater(settings, monkeypatch, _FakeYtDlp("2026.12.12"), "2026.12.12")
+    up.last_result = "yt-dlp 2026.10.26 → 2026.12.12"
+    res = up.update()
+    assert res["ok"] and not res["changed"] and "Already up to date" in res["message"]
+    assert not runs
+    assert up.status()["last_result"] == "yt-dlp 2026.10.26 → 2026.12.12"   # history is kept
+
+
+def test_ytdlp_update_then_up_to_date(settings, monkeypatch):
+    up, runs = _ytdlp_updater(settings, monkeypatch, _FakeYtDlp("2026.10.26", "2026.12.12"), "2026.12.12")
+    st = up.check()
+    assert st["update_available"] and not st["up_to_date"]
+    res = up.update()
+    assert res["ok"] and res["changed"] and runs == [1]
+    st = up.status()
+    assert st["up_to_date"] and st["last_result"] == "yt-dlp 2026.10.26 → 2026.12.12"
+
+
+def test_ytdlp_failed_check_is_not_up_to_date(settings, monkeypatch):
+    up, runs = _ytdlp_updater(settings, monkeypatch, _FakeYtDlp("2026.12.12"), "2026.12.12")
+    assert up.check()["up_to_date"]
+    monkeypatch.setattr(updater, "http_json", lambda url, timeout=20: (_ for _ in ()).throw(OSError("rate limited")))
+    st = up.check()
+    assert not st["up_to_date"] and "rate limited" in st["error"]
+    res = up.update()                       # pip doesn't need GitHub, so it still gets a try
+    assert res["ok"] and not res["changed"] and runs == [1]
+    assert "Already up to date" not in res["message"]
+
+
+def test_ytdlp_failed_check_reports_error_for_binary(settings, monkeypatch):
+    fake = _FakeYtDlp("2026.12.12", kind="managed")
+    up, runs = _ytdlp_updater(settings, monkeypatch, fake, OSError("offline"))
+    res = up.update()
+    assert not res["ok"] and "offline" in res["message"] and not runs
+    assert up.status()["error"] == res["message"]
 
 
 def test_asset_names(monkeypatch):

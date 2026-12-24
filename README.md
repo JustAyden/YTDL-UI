@@ -190,7 +190,7 @@ After that, logging in needs the password **and** a 6-digit code (or a recovery 
 |---|---|
 | *"YouTube is asking this server to prove it isn't a bot"* | Common on cloud/VPS IPs. Export cookies from a logged-in browser (ideally a throwaway account) as `cookies.txt` and set `cookies_file`. A residential connection or `proxy` setting also helps. |
 | Only low qualities show up for YouTube | Install [Deno](https://deno.land) (or Node.js) and restart — check with `python server.py --version`. |
-| Lots of downloads suddenly fail | yt-dlp is probably outdated: admin panel → **Update yt-dlp**, or `python server.py --update-ytdlp`. |
+| Lots of downloads suddenly fail | yt-dlp is probably outdated: admin panel → **Check for updates**, then **Update** next to yt-dlp, or `python server.py --update-ytdlp`. |
 | *"ffmpeg not found"* | Install ffmpeg, or run `python server.py --install-ffmpeg`. Not needed with `processing_mode = browser`. |
 | "This device" falls back to the server | The site only offers HLS/DASH streams, the file is over `browser_max_mb`, or the browser is very old. |
 | Port already in use | `--port 8080` |

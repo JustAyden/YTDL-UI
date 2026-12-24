@@ -149,7 +149,8 @@ class YtdlpUpdater:
         self.is_idle = is_idle
         self.latest: str | None = None
         self.checked_at: float | None = None
-        self.last_result: str = ""
+        self.last_result: str = ""        # the last version change, e.g. "yt-dlp A → B"
+        self.error: str | None = None     # why the last check or update failed
         self.busy = threading.Lock()
 
     @property
@@ -161,23 +162,29 @@ class YtdlpUpdater:
             rel = http_json(f"https://api.github.com/repos/{self.repo}/releases/latest")
             self.latest = rel.get("tag_name")
             self.checked_at = time.time()
+            self.error = None
         except (OSError, ValueError, urllib.error.URLError) as exc:
+            self.error = f"update check failed: {exc}"
             log.info("yt-dlp update check failed: %s", exc)
         return self.status()
 
     def status(self) -> dict[str, Any]:
         cur = self.ytdlp.version()
         cv, lv = parse_ytdlp_version(cur or ""), parse_ytdlp_version(self.latest or "")
+        newer = bool(cv and lv and lv[:3] > cv[:3])
         return {
             "current": cur,
             "latest": self.latest,
-            "update_available": bool(cv and lv and lv[:3] > cv[:3]) or (cur is None and bool(self.latest)),
+            "update_available": newer or (cur is None and bool(self.latest)),
+            # Neither flag is set while we don't know: not checked yet, or the last check failed.
+            "up_to_date": bool(cv and lv and not newer and not self.error),
             "kind": self.ytdlp.tools.ytdlp_kind,
             "location": self.ytdlp.tools.ytdlp_location,
             "channel": self.s.ytdlp_channel,
             "checked_at": self.checked_at,
             "auto": self.s.ytdlp_auto_update,
             "last_result": self.last_result,
+            "error": self.error,
             "method": self.method(),
         }
 
@@ -196,27 +203,30 @@ class YtdlpUpdater:
             before = self.ytdlp.version()
             method = self.method()
             if method == "manual":
-                msg = "yt-dlp path is set manually (ytdlp_path); update it yourself."
-                self.last_result = msg
-                return {"ok": False, "message": msg}
+                self.error = "yt-dlp path is set manually (ytdlp_path); update it yourself."
+                return {"ok": False, "message": self.error}
             if not force:
                 st = self.check()
-                if not st["update_available"]:
-                    self.last_result = f"Already up to date ({before})."
-                    return {"ok": True, "message": self.last_result, "changed": False}
+                # A failed check isn't "up to date". Carry on instead: pip asks PyPI, which may
+                # still be reachable, and the binary install reports the real error.
+                if not self.error and not st["update_available"]:
+                    return {"ok": True, "message": f"Already up to date ({before}).", "changed": False}
             if method == "pip":
                 self._pip_upgrade()
             else:
                 self._install_release_binary()
             self.ytdlp.refresh()
             after = self.ytdlp.version()
+            self.error = None
+            if after and before == after:
+                return {"ok": True, "message": f"No newer yt-dlp to install (still {after}).", "changed": False}
             self.last_result = f"yt-dlp {before or 'not installed'} → {after}"
             log.info("Updated %s", self.last_result)
             return {"ok": True, "message": self.last_result, "changed": before != after}
         except Exception as exc:  # report, don't crash the server
-            self.last_result = f"yt-dlp update failed: {exc}"
-            log.warning(self.last_result)
-            return {"ok": False, "message": self.last_result}
+            self.error = f"yt-dlp update failed: {exc}"
+            log.warning(self.error)
+            return {"ok": False, "message": self.error}
         finally:
             self.busy.release()
 

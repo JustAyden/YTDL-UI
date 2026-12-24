@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.5.1] — 2026-12-23
+
+### Fixed
+- **Admin console: yt-dlp showed an "Update now" button even when it was already up to date**
+  ([#3](https://github.com/JustAyden/YTDL-UI/issues/3)). The Versions section now shows **Up to date**
+  instead, **Update** only when a newer version exists, and **Check & update** when the server hasn't
+  been able to check yet. It also shows when yt-dlp was last checked, and labels the last version
+  change as "last update".
+- That button skipped the version check, so it reinstalled a current yt-dlp and ignored running
+  downloads. It now checks first, and asks before updating while downloads are running.
+- A failed yt-dlp update check was reported as "Already up to date". The error is now shown, and
+  pip installs still try to update.
+
 ## [2.5.0] — 2026-11-17
 
 ### New
