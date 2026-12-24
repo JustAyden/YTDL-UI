@@ -3,6 +3,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
 import sys
+import sysconfig
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
@@ -13,6 +14,9 @@ WIN, MAC = sys.platform == "win32", sys.platform == "darwin"
 
 datas = [(os.path.join(ROOT, "static"), "static")]
 hiddenimports = collect_submodules("ytdlui")
+if sysconfig.get_platform() == "win-arm64":
+    datas.append((os.path.join(SPECPATH, "ClrHost.dll"), "ytdlui"))  # noqa: F821
+    hiddenimports += ["clr_loader.types", "clr_loader.ffi"]
 for pkg in ("yt_dlp_ejs", "certifi"):
     try:
         datas += collect_data_files(pkg)

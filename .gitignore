@@ -38,3 +38,4 @@ Thumbs.db
 
 # generated during Windows builds
 packaging/version_info.txt
+packaging/ClrHost.dll

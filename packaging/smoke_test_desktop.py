@@ -96,8 +96,20 @@ def real_use(exe: str, work: str) -> None:
         proc.wait(timeout=30)
 
 
+def check_native(exe: str) -> None:
+    """A Windows .exe must be built for the CPU in its name, not run under emulation."""
+    with open(exe, "rb") as fh:
+        head = fh.read(4096)
+    pe = int.from_bytes(head[0x3C:0x40], "little")
+    cpu = {0x8664: "x64", 0xAA64: "arm64"}.get(int.from_bytes(head[pe + 4:pe + 6], "little"))
+    print("built for:", cpu)
+    assert f"-{cpu}." in os.path.basename(exe), f"{os.path.basename(exe)} is built for {cpu}"
+
+
 def main(path: str) -> int:
     path = os.path.abspath(path)
+    if path.endswith(".exe"):
+        check_native(path)
     size = os.path.getsize(path) / 1e6
     work = tempfile.mkdtemp(prefix="ytdlui-desktop-smoke-")
     try:

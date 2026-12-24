@@ -323,6 +323,16 @@ def _run(args: Any, data_path: str, instance: Instance, started: float) -> int:
 
     import webview
     if IS_WINDOWS:
+        import sysconfig
+        if sysconfig.get_platform() == "win-arm64":
+            from . import netfx_arm64
+            try:
+                netfx_arm64.use()
+            except netfx_arm64.NotAvailable:
+                log.exception("No native .NET")
+                _message("The ARM version of YTDL-UI needs Windows 11 22H2 or newer.\n\n"
+                         "On this PC, use the Windows x64 version instead.", dialog=not args.self_test)
+                return 1
         from webview.platforms import winforms
         if winforms.renderer != "edgechromium":     # the fallback is Internet Explorer, which can't run the UI
             _message("YTDL-UI needs Microsoft Edge WebView2, which this PC doesn't have.\n\n"

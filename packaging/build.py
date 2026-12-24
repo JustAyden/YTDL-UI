@@ -15,6 +15,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import sysconfig
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -50,6 +51,13 @@ VSVersionInfo(
         fh.write(content)
 
 
+def build_clr_host() -> None:
+    """The .NET helper for native ARM Windows, built with the compiler that comes with Windows."""
+    csc = os.path.join(os.environ["WINDIR"], "Microsoft.NET", "FrameworkArm64", "v4.0.30319", "csc.exe")
+    subprocess.check_call([csc, "/nologo", "/target:library", "/optimize+", "/platform:anycpu",
+                           "/out:" + os.path.join(HERE, "ClrHost.dll"), os.path.join(HERE, "ClrHost.cs")])
+
+
 def sha256(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -69,6 +77,9 @@ def main() -> int:
             print(f"(skipping icons: {exc})")
     if os_name() == "windows":
         write_version_info(os.path.join(HERE, "version_info.txt"), asset)
+
+    if desktop and sysconfig.get_platform() == "win-arm64":
+        build_clr_host()
 
     env = dict(os.environ, YTDLUI_EXE_NAME=stem, YTDLUI_VERSION=__version__)
     subprocess.check_call([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
