@@ -4,12 +4,94 @@
     python packaging/smoke_test_desktop.py dist/ytdl-ui-desktop-macos-arm64.zip
 """
 
+import http.cookiejar
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
+
+
+VIDEO = "https://media.w3.org/2010/05/sintel/trailer.mp4"      # small, public, openly licensed
+
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def memory_mb(pid: int) -> str:
+    """Memory of the app and its web view processes (private to them, so nothing is counted twice)."""
+    try:
+        import psutil
+    except ImportError:
+        return "unknown (psutil isn't installed)"
+    root = psutil.Process(pid)
+    total, parts = 0.0, []
+    for p in [root, *root.children(recursive=True)]:
+        try:
+            mb = p.memory_full_info().uss / 1e6
+            parts.append(f"{p.name()} {mb:.0f}")
+            total += mb
+        except psutil.Error:
+            pass
+    return f"{total:.0f} MB ({', '.join(parts)})"
+
+
+def real_use(exe: str, work: str) -> None:
+    """Start the app normally, then download a real video into the Downloads folder."""
+    data = os.path.join(work, "real")
+    info = os.path.join(data, "app.json")
+    proc = subprocess.Popen([exe, "--data-dir", data])
+    saved = None
+    try:
+        for _ in range(240):
+            if os.path.exists(info):
+                break
+            time.sleep(0.25)
+        with open(info, encoding="utf-8") as fh:
+            app = json.load(fh)
+        base = f"http://127.0.0.1:{app['port']}"
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        opener.open(f"{base}/desktop/open?token={app['token']}", timeout=30).read()
+
+        def call(route: str, body: dict | None = None) -> dict:
+            req = urllib.request.Request(base + route, method="GET" if body is None else "POST",
+                                         data=None if body is None else json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with opener.open(req, timeout=60) as r:
+                return json.load(r)
+
+        time.sleep(15)
+        print("idle memory:", memory_mb(proc.pid))
+        for _ in range(90):                     # Windows and Linux fetch ffmpeg on first start
+            if call("/api/config")["ffmpeg_ok"]:
+                break
+            if sys.platform == "darwin":
+                print("no ffmpeg on this Mac: skipping the real download")
+                return
+            time.sleep(1)
+        job = call("/api/jobs", {"url": VIDEO, "format": "mp4"})
+        for _ in range(120):
+            job = call(f"/api/jobs/{job['id']}")
+            if job["status"] not in ("queued", "running"):
+                break
+            time.sleep(1)
+        assert job["status"] == "done", job
+        from ytdlui.desktop import downloads_dir
+        saved = os.path.join(downloads_dir(), call(f"/api/desktop/save/{job['id']}", {})["name"])
+        size = os.path.getsize(saved)
+        assert size > 1_000_000, f"{saved} is only {size} bytes"
+        print(f"real download: {saved} ({size / 1e6:.1f} MB)")
+    finally:
+        if saved and os.path.exists(saved):
+            os.remove(saved)
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            proc.terminate()
+        proc.wait(timeout=30)
 
 
 def main(path: str) -> int:
@@ -42,6 +124,13 @@ def main(path: str) -> int:
             res = json.load(fh)
         print(f"{size:.1f} MB", res)
         assert code == 0 and res["ok"], "self-test failed"
+        for n in (2, 3):        # including unpacking and quitting, which ready_seconds can't see
+            t = time.monotonic()
+            subprocess.run([exe, "--data-dir", data, "--self-test", result], timeout=120, check=True)
+            with open(result, encoding="utf-8") as fh:
+                print(f"launch {n}: {time.monotonic() - t:.1f}s start to quit, UI ready in",
+                      json.load(fh)["ready_seconds"], "s")
+        real_use(exe, work)
         print("desktop smoke test passed")
         return 0
     finally:
