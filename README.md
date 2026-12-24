@@ -50,7 +50,7 @@ Just want it on your own computer? The desktop app opens in its own window, with
 | macOS — Apple Silicon | `ytdl-ui-desktop-macos-arm64.zip` (unzip, then move to Applications) |
 | macOS — Intel | `ytdl-ui-desktop-macos-x64.zip` |
 
-It uses the web view built into the system, so it stays small. On Windows that's Microsoft Edge WebView2, which nearly every Windows 10/11 PC already has. On macOS, run `brew install ffmpeg` for merging and converting; Windows downloads it automatically. Settings and logs are kept in `%LOCALAPPDATA%\YTDL-UI\desktop` or `~/Library/Application Support/YTDL-UI/desktop`.
+It uses the web view built into the system, so it stays small. On Windows that's Microsoft Edge WebView2, which nearly every Windows 10/11 PC already has. Windows downloads ffmpeg (for merging and converting) automatically. On macOS, run `brew install ffmpeg`; on Intel Macs Homebrew has to compile it, which can take an hour or more, so it's quicker to put an `ffmpeg` program from [ffmpeg.org's macOS links](https://ffmpeg.org/download.html#build-mac) in the `bin` folder inside the app's data folder. Settings and logs are kept in `%LOCALAPPDATA%\YTDL-UI\desktop` or `~/Library/Application Support/YTDL-UI/desktop`.
 
 ### Supported platforms (server)
 

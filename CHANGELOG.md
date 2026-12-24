@@ -13,6 +13,8 @@
 ### Known issues
 - **The desktop app uses a lot of memory**: around 225 MB while idle in our Windows testing. Most of it
   is the system's web view, which draws the interface. We don't have a reliable figure for macOS yet.
+- **macOS needs ffmpeg installed separately** (`brew install ffmpeg`). On Intel Macs Homebrew compiles
+  it, which can take an hour or more; the README has a quicker way.
 
 ## [2.5.1] — 2026-12-23
 

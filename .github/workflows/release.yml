@@ -77,7 +77,12 @@ jobs:
         run: python packaging/build.py --desktop
       - name: Install ffmpeg for the real download test
         if: runner.os == 'macOS'
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg
+        # Only for the test, and after the build so it isn't bundled. Homebrew would compile it on Intel.
+        run: |
+          python -m pip install imageio-ffmpeg
+          sudo mkdir -p /usr/local/bin
+          sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
+          ffmpeg -version | head -1
       - name: Smoke test (opens the real window)
         run: python packaging/smoke_test_desktop.py dist/ytdl-ui-desktop-${{ matrix.target }}${{ matrix.ext }}
       - uses: actions/upload-artifact@v4
