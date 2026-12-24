@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.6.1] — unreleased
+## [2.6.1] — 2026-12-24
 
 ### New
 - **Native Windows ARM desktop app** (`ytdl-ui-desktop-windows-arm64.exe`), so ARM PCs no longer have to
