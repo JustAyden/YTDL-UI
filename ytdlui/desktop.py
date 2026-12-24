@@ -32,6 +32,7 @@ PORT = 47817
 WEBVIEW2_URL = "https://developer.microsoft.com/microsoft-edge/webview2/"
 
 log = logging.getLogger("ytdlui")
+_hang_log: Any = None      # kept open for the whole run
 
 # Fixed for the desktop app. These protect shared servers and only get in the way here.
 OVERRIDES: dict[str, Any] = {
@@ -293,6 +294,14 @@ def main(argv: list[str] | None = None) -> int:
     data_path = _data_path(args.data_dir)
     os.makedirs(data_path, exist_ok=True)
     _setup_logging(data_path)
+    if args.self_test:      # if anything hangs from here until the process is gone, say where
+        import atexit
+        import faulthandler
+        global _hang_log
+        _hang_log = open(os.path.join(data_path, "hang.log"), "w", encoding="utf-8")
+        faulthandler.dump_traceback_later(60, exit=False, file=_hang_log)
+        atexit.register(log.info, "Python is exiting")
+        log.info("Self-test starting")
     instance = Instance(data_path)
     if not instance.acquire(wait=30 if args.relaunched else 0):
         if instance.show_other():
@@ -374,10 +383,6 @@ def _run(args: Any, data_path: str, instance: Instance, started: float) -> int:
 
     if IS_MAC:
         _mac_quit_properly(window, finish)
-    if args.self_test:      # if it hangs, say where
-        import faulthandler
-        hang_log = open(os.path.join(data_path, "hang.log"), "w", encoding="utf-8")
-        faulthandler.dump_traceback_later(90, exit=True, file=hang_log)
     webview.start(_self_test if args.self_test else None,
                   (desktop, app, ui_started, result, started) if args.self_test else None,
                   localization={"global.quitConfirmation": "Downloads are still running. Quit anyway?"},
@@ -386,7 +391,6 @@ def _run(args: Any, data_path: str, instance: Instance, started: float) -> int:
 
     finish()
     if args.self_test:
-        faulthandler.cancel_dump_traceback_later()
         return 0 if result.get("ok") else 1
     if desktop.relaunch:
         instance.release()

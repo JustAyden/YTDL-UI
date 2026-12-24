@@ -131,8 +131,16 @@ def main(path: str) -> int:
             cmd_q = sys.platform == "darwin" and n % 2 == 0
             os.remove(result)
             t = time.monotonic()
-            code = subprocess.run([exe, "--data-dir", data, "--self-test", result], timeout=120,
-                                  env={**os.environ, **({"YTDLUI_SELF_TEST_CMDQ": "1"} if cmd_q else {})}).returncode
+            proc = subprocess.Popen([exe, "--data-dir", data, "--self-test", result],
+                                    env={**os.environ, **({"YTDLUI_SELF_TEST_CMDQ": "1"} if cmd_q else {})})
+            try:
+                code = proc.wait(timeout=75)
+            except subprocess.TimeoutExpired:
+                code = "none, it hung"
+                if sys.platform == "darwin":        # what every thread is doing, native code included
+                    out = subprocess.run(["sample", str(proc.pid), "2", "-mayDie"], capture_output=True, text=True)
+                    print("--- sample\n" + out.stdout[:14000], out.stderr[-500:], flush=True)
+                proc.kill()
             took = time.monotonic() - t
             if code != 0 or not os.path.exists(result):
                 for name in ("app.log", "hang.log"):
