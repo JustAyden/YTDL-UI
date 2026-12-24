@@ -227,6 +227,27 @@ def _message(text: str, dialog: bool = True) -> None:
         print(text, file=sys.stderr)
 
 
+def _mac_quit_properly(window: Any, finish: Any) -> None:
+    """Two ways the Mac app wouldn't quit cleanly on its own."""
+    import AppKit
+    from PyObjCTools import AppHelper
+
+    # Cmd+Q ends the process without ever returning from webview.start(), so clean up from here.
+    AppKit.NSNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
+        AppKit.NSApplicationWillTerminateNotification, None, None, lambda _note: finish())
+
+    # When the app closes its own window (restarting), AppKit only notices it was told to stop once
+    # another event arrives, which may be never. Send one.
+    def nudge() -> None:
+        event = AppKit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
+            AppKit.NSEventTypeApplicationDefined, (0, 0), 0, 0, 0, None, 0, 0, 0)
+        AppKit.NSApplication.sharedApplication().postEvent_atStart_(event, True)
+
+    def closed() -> None:
+        AppHelper.callAfter(nudge)
+    window.events.closed += closed
+
+
 def _data_path(override: str | None) -> str:
     from .config import user_data_dir
     return os.path.abspath(override or os.path.join(user_data_dir(), "desktop"))
@@ -246,7 +267,12 @@ def _self_test(desktop: Desktop, app: Any, ui_started: threading.Event, result: 
     except Exception as exc:
         result.update(ok=False, error=str(exc))
     time.sleep(float(os.environ.get("YTDLUI_SELF_TEST_HOLD") or 0))     # time to measure memory
-    desktop.window.destroy()
+    if IS_MAC and os.environ.get("YTDLUI_SELF_TEST_CMDQ"):
+        import AppKit
+        from PyObjCTools import AppHelper
+        AppHelper.callAfter(AppKit.NSApplication.sharedApplication().terminate_, None)
+    else:
+        desktop.window.destroy()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -333,17 +359,34 @@ def _run(args: Any, data_path: str, instance: Instance, started: float) -> int:
     window.events.closing += closing
 
     result: dict[str, Any] = {}
+    finished = threading.Event()
+
+    def finish() -> None:
+        if finished.is_set():
+            return
+        finished.set()
+        svc.stop.set()
+        svc.jobs.shutdown()
+        if args.self_test:
+            with open(args.self_test, "w", encoding="utf-8") as fh:
+                json.dump(result, fh)
+        log.info("Quit")
+
+    if IS_MAC:
+        _mac_quit_properly(window, finish)
+    if args.self_test:      # if it hangs, say where
+        import faulthandler
+        hang_log = open(os.path.join(data_path, "hang.log"), "w", encoding="utf-8")
+        faulthandler.dump_traceback_later(90, exit=True, file=hang_log)
     webview.start(_self_test if args.self_test else None,
                   (desktop, app, ui_started, result, started) if args.self_test else None,
                   localization={"global.quitConfirmation": "Downloads are still running. Quit anyway?"},
                   private_mode=False, storage_path=os.path.join(data_path, "webview"),
                   gui="edgechromium" if IS_WINDOWS else None if IS_MAC else "gtk")
 
-    svc.stop.set()
-    svc.jobs.shutdown()
+    finish()
     if args.self_test:
-        with open(args.self_test, "w", encoding="utf-8") as fh:
-            json.dump(result, fh)
+        faulthandler.cancel_dump_traceback_later()
         return 0 if result.get("ok") else 1
     if desktop.relaunch:
         instance.release()

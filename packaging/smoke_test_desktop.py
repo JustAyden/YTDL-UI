@@ -126,12 +126,24 @@ def main(path: str) -> int:
             res = json.load(fh)
         print(f"{size:.1f} MB", res)
         assert code == 0 and res["ok"], "self-test failed"
-        for n in (2, 3):        # including unpacking and quitting, which ready_seconds can't see
+        # Several times, as hangs can be intermittent. Times include unpacking and quitting.
+        for n in range(2, 12):
+            cmd_q = sys.platform == "darwin" and n % 2 == 0
+            os.remove(result)
             t = time.monotonic()
-            subprocess.run([exe, "--data-dir", data, "--self-test", result], timeout=120, check=True)
+            code = subprocess.run([exe, "--data-dir", data, "--self-test", result], timeout=120,
+                                  env={**os.environ, **({"YTDLUI_SELF_TEST_CMDQ": "1"} if cmd_q else {})}).returncode
+            took = time.monotonic() - t
+            if code != 0 or not os.path.exists(result):
+                for name in ("app.log", "hang.log"):
+                    with open(os.path.join(data, name), encoding="utf-8") as fh:
+                        print(f"--- {name}\n{fh.read()[-6000:]}")
+                raise AssertionError(f"launch {n} failed (exit code {code}, Cmd+Q: {cmd_q})")
             with open(result, encoding="utf-8") as fh:
-                print(f"launch {n}: {time.monotonic() - t:.1f}s start to quit, UI ready in",
-                      json.load(fh)["ready_seconds"], "s")
+                res = json.load(fh)
+            assert res["ok"], res
+            print(f"launch {n}: {took:.1f}s start to quit, UI ready in {res['ready_seconds']} s"
+                  + (" (quit with Cmd+Q)" if cmd_q else ""))
         real_use(exe, work)
         print("desktop smoke test passed")
         return 0
