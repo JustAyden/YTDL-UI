@@ -36,6 +36,8 @@ def memory_mb(pid: int) -> str:
             total += mb
         except psutil.Error:
             pass
+    if not parts:       # macOS doesn't let us look, and its web view runs outside our process tree
+        return "unknown (not allowed to measure it here)"
     return f"{total:.0f} MB ({', '.join(parts)})"
 
 
