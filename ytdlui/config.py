@@ -279,7 +279,7 @@ def load_settings(config_path: str | None = None, overrides: dict[str, Any] | No
     environ = os.environ if environ is None else environ
     values: dict[str, Any] = {}
 
-    path = config_path or default_config_path()
+    path = default_config_path() if config_path is None else config_path    # "" = don't read one
     used_path = None
     if path and os.path.isfile(path):
         cp = configparser.ConfigParser(interpolation=None)

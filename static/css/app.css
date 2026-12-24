@@ -561,6 +561,8 @@ details > summary:hover { background: color-mix(in srgb, var(--md-sys-color-on-s
 .kv .k { font-size: 12px; font-weight: 500; letter-spacing: 0.5px; color: var(--md-sys-color-on-surface-variant); }
 .kv .v { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
 .kv .v small { display: block; font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+/* The desktop app often sits open in the background: don't spend CPU on endless decoration. */
+:root[data-desktop] :is(.hero-art .s1, .hero-art .s2), :root[data-desktop] .empty-art::before { animation: none; }
 .up-to-date { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; white-space: nowrap; color: var(--md-sys-color-on-surface-variant); }
 .up-to-date .msr { font-size: 18px; }
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 4px; }

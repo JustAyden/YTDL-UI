@@ -13,7 +13,7 @@ from functools import wraps
 from typing import Any, Callable
 from urllib.parse import quote
 
-from flask import Flask, Response, abort, jsonify, request, send_file, send_from_directory, session
+from flask import Flask, Response, abort, jsonify, redirect, request, send_file, send_from_directory, session
 
 from . import __version__
 from .config import (ADMIN_EDITABLE, APP_DIR, FIELD_MAP, ConfigError, Settings, coerce_setting,
@@ -52,7 +52,7 @@ OPEN_PATHS = ("/api/health", "/api/login", "/static/css/", "/static/img/", "/sta
 class Services:
     """Everything the routes need, attached to ``app.extensions['ytdlui']``."""
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, desktop: bool = False):
         self.settings = settings
         self.started = time.time()
         self.ytdlp = YtDlp(settings)
@@ -70,7 +70,7 @@ class Services:
                         "you'll set up 2FA and choose a new password.\n%s",
                         bar, self.admin.generated_password, self.admin.initial_file, bar)
         self.ytdlp_updater = YtdlpUpdater(settings, self.ytdlp, self.jobs.idle)
-        self.app_updater = AppUpdater(settings)
+        self.app_updater = AppUpdater(settings, desktop)
         self.stop = threading.Event()
         self.wasm_state = "cdn" if settings.wasm_source == "cdn" else "pending"
         self.ffmpeg_install: dict[str, Any] = {"state": "idle"}
@@ -177,12 +177,14 @@ def _attachment(filename: str) -> str:
     return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"
 
 
-def create_app(settings: Settings, start_background: bool = True) -> Flask:
+def create_app(settings: Settings, start_background: bool = True, desktop: Any = None) -> Flask:
+    """``desktop`` is a ``desktop.Desktop`` when the app runs in its own window for one local user."""
     settings.ensure_dirs()
     app = Flask(__name__, static_folder=STATIC_DIR, static_url_path="/static")
     app.secret_key = _secret_key(settings)
     app.config.update(
-        SESSION_COOKIE_NAME="ytdlui_session",
+        # Cookies are shared between ports, so don't clash with a server on the same computer.
+        SESSION_COOKIE_NAME="ytdlui_desktop" if desktop else "ytdlui_session",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         PERMANENT_SESSION_LIFETIME=30 * 24 * 3600,
@@ -197,7 +199,7 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
         n = int(tp)
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=n, x_proto=n, x_host=n, x_prefix=n)  # type: ignore[method-assign]
 
-    svc = Services(settings)
+    svc = Services(settings, desktop=desktop is not None)
     app.extensions["ytdlui"] = svc
     if start_background:
         svc.start_background()
@@ -244,11 +246,15 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
                 and session.get("admin_ver") == svc.admin.version)
 
     def is_admin() -> bool:
+        if desktop:         # gate() only lets the app's own window through
+            return True
         return admin_session() and svc.admin.setup_step() == "done"
 
     def admin_only(fn: Callable) -> Callable:
         @wraps(fn)
         def wrapper(*a: Any, **kw: Any) -> Any:
+            if desktop:
+                return fn(*a, **kw)
             if svc.admin is None:
                 abort(404)
             if not admin_session():
@@ -281,6 +287,10 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
     # ── auth gate + headers ─────────────────────────────────────────────
     @app.before_request
     def gate() -> Any:
+        if desktop:
+            if request.path.startswith("/desktop/") or safe_equals(str(session.get("desktop") or ""), desktop.token):
+                return None
+            return _err("This is the YTDL-UI desktop app. Use its own window.", 403)
         if not settings.password or session.get("auth") is True or admin_session():
             return None
         path = request.path
@@ -360,6 +370,7 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
         counts = svc.jobs.counts()
         data: dict[str, Any] = {
             "version": __version__,
+            "desktop": desktop is not None,
             "ytdlp_version": svc.ytdlp.version(),
             "ytdlp_ok": svc.ytdlp.available,
             "ffmpeg_ok": bool(svc.ytdlp.tools.ffmpeg),
@@ -387,7 +398,7 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
                 "allowed_sites": settings.allowed_sites,
             },
             "load": {**counts, "max_concurrent": settings.max_concurrent_jobs, "busy": svc.jobs.busy()},
-            "auth": {"password": bool(settings.password), "admin_enabled": svc.admin is not None,
+            "auth": {"password": bool(settings.password), "admin_enabled": svc.admin is not None or desktop is not None,
                      "admin": is_admin(),
                      "admin_setup": svc.admin.setup_step() if admin_session() else None},
         }
@@ -662,10 +673,15 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
             view["value"] = value
         return view
 
+    editable = list(ADMIN_EDITABLE)
+    if desktop:
+        from .desktop import HIDDEN_SETTINGS
+        editable = [n for n in editable if n not in HIDDEN_SETTINGS]
+
     @app.get("/api/admin/settings")
     @admin_only
     def admin_settings() -> Any:
-        return jsonify({"settings": [setting_view(n) for n in ADMIN_EDITABLE]})
+        return jsonify({"settings": [setting_view(n) for n in editable]})
 
     @app.post("/api/admin/settings")
     @admin_only
@@ -678,7 +694,7 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
             return _err("Nothing to save.")
         parsed: dict[str, Any] = {}
         for name, raw in changes.items():
-            if name not in ADMIN_EDITABLE:
+            if name not in editable:
                 return _err(f"'{name}' can't be changed from the admin panel.")
             if settings.sources.get(name) in ("env", "cli"):
                 return _err(f"'{name}' is set by an environment variable or command-line flag on the server.")
@@ -714,7 +730,7 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
         log.warning("Admin changed settings from %s: %s", client_ip(), ", ".join(sorted(parsed)))
         msg = "Saved." + (f" Restart the server for {', '.join(restart)} to take effect." if restart else "")
         return jsonify({"ok": True, "message": msg, "restart": restart,
-                        "settings": [setting_view(n) for n in ADMIN_EDITABLE]})
+                        "settings": [setting_view(n) for n in editable]})
 
     @app.get("/api/admin/lockouts")
     @admin_only
@@ -756,7 +772,7 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
                            "fallback": settings.fallback_to_server, "relay": settings.relay,
                            "wasm": svc.ffmpeg_core_urls()["source"]},
             "uptime": time.time() - svc.started,
-            "security": {"totp": svc.admin.totp_enabled, "recovery_left": svc.admin.recovery_left(),
+            "security": None if desktop else {"totp": svc.admin.totp_enabled, "recovery_left": svc.admin.recovery_left(),
                          "lockouts": svc.guard.lockouts(), "max_attempts": settings.login_max_attempts,
                          "lockout_minutes": settings.login_lockout_minutes},
             "config_path": _short(settings.config_path),
@@ -791,6 +807,8 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
             return _err("Downloads are running. Wait for them to finish or force the update.", 409)
         return jsonify(svc.ytdlp_updater.update(force=bool(body().get("force"))))
 
+    restart = desktop.restart if desktop else restart_process
+
     @app.post("/api/admin/update-app")
     @admin_only
     def admin_update_app() -> Any:
@@ -801,7 +819,7 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
             return _err("Downloads are running. Wait for them to finish or force the update.", 409)
         result = svc.app_updater.apply()
         if result.get("ok") and result.get("restart"):
-            restart_process(1.5, before=svc.jobs.shutdown)
+            restart(1.5, before=svc.jobs.shutdown)
         return jsonify(result)
 
     @app.post("/api/admin/install-ffmpeg")
@@ -818,8 +836,40 @@ def create_app(settings: Settings, start_background: bool = True) -> Flask:
     @app.post("/api/admin/restart")
     @admin_only
     def admin_restart() -> Any:
-        restart_process(1.0, before=svc.jobs.shutdown)
+        restart(1.0, before=svc.jobs.shutdown)
         return jsonify({"ok": True})
+
+    # ── desktop app ─────────────────────────────────────────────────────
+    if desktop:
+        @app.get("/desktop/open")
+        def desktop_open() -> Any:
+            if not safe_equals(str(request.args.get("token") or ""), desktop.token):
+                abort(403)
+            session["desktop"] = desktop.token
+            return redirect("/")
+
+        @app.post("/desktop/show")
+        def desktop_show() -> Any:
+            if not safe_equals(request.headers.get("X-Desktop-Token") or "", desktop.token):
+                abort(403)
+            desktop.show()
+            return jsonify({"ok": True})
+
+        @app.post("/api/desktop/save/<job_id>")
+        def desktop_save(job_id: str) -> Any:
+            job = svc.jobs.get(job_id)
+            if not job or job.status != "done" or not job.files:
+                return _err("That file isn't ready or has expired.", 404)
+            try:
+                path = desktop.save(job.title, job.files)
+            except OSError as exc:
+                return _err(f"Couldn't save to {desktop.save_dir}: {exc.strerror or exc}", 500)
+            return jsonify({"ok": True, "name": os.path.basename(path)})
+
+        @app.post("/api/desktop/open-folder")
+        def desktop_open_folder() -> Any:
+            desktop.open_folder()
+            return jsonify({"ok": True})
 
     @app.errorhandler(404)
     def not_found(_e: Any) -> Any:

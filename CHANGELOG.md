@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.6.0] — unreleased
+
+### New
+- **Desktop app for Windows and macOS.** YTDL-UI in its own window, with no console, browser tab,
+  password or 2FA. Finished downloads are saved to the Downloads folder, and playlists get their own
+  folder. It uses the system's built-in web view instead of bundling a browser, and only its own
+  window can talk to it.
+- Downloads on the release page are now labelled **Desktop app** or **Server**. The server files keep
+  their names, so existing installs update as before.
+
 ## [2.5.1] — 2026-12-23
 
 ### Fixed

@@ -23,6 +23,8 @@ from .config import APP_DIR, FROZEN, Settings
 log = logging.getLogger("ytdlui")
 
 IS_WINDOWS = platform.system() == "Windows"
+# Stops console windows flashing up when the desktop app (which has no console) runs yt-dlp or ffmpeg.
+NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 
 # ── Formats offered in the UI ────────────────────────────────────────────────
 VIDEO_FORMATS: dict[str, dict[str, Any]] = {
@@ -321,7 +323,7 @@ class YtDlp:
         if self._version is None and self.available:
             try:
                 r = subprocess.run(self.tools.ytdlp_cmd + ["--version"], capture_output=True,
-                                   text=True, timeout=30, env=self.env())
+                                   text=True, timeout=30, env=self.env(), creationflags=NO_WINDOW)
                 self._version = (r.stdout or "").strip().splitlines()[0] if r.returncode == 0 else None
             except (OSError, subprocess.TimeoutExpired, IndexError):
                 self._version = None
@@ -331,7 +333,8 @@ class YtDlp:
         if not self.tools.ffmpeg:
             return None
         try:
-            r = subprocess.run([self.tools.ffmpeg, "-version"], capture_output=True, text=True, timeout=15)
+            r = subprocess.run([self.tools.ffmpeg, "-version"], capture_output=True, text=True, timeout=15,
+                               creationflags=NO_WINDOW)
             m = re.search(r"ffmpeg version (\S+)", r.stdout or "")
             return m.group(1) if m else None
         except (OSError, subprocess.TimeoutExpired):
@@ -377,7 +380,7 @@ class YtDlp:
         cmd = self.base_args() + extra + ["--dump-single-json", "--", url]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", timeout=timeout, env=self.env())
+                               errors="replace", timeout=timeout, env=self.env(), creationflags=NO_WINDOW)
         except subprocess.TimeoutExpired:
             raise YtDlpError("The site took too long to answer. Try again.") from None
         except FileNotFoundError:

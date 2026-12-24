@@ -40,9 +40,23 @@ A clean, self-hosted web UI for downloading video and audio from YouTube and 1,8
 
 Then open **http://localhost:5000**.
 
-### Supported platforms
+### Desktop app
 
-| Platform | Ready-made app | Docker | From source |
+Just want it on your own computer? The desktop app opens in its own window, with no console, browser tab, password or server to look after. Finished downloads go to your Downloads folder.
+
+| Platform | Download |
+|---|---|
+| Windows 10/11 | `ytdl-ui-desktop-windows-x64.exe` |
+| macOS — Apple Silicon | `ytdl-ui-desktop-macos-arm64.zip` (unzip, then move to Applications) |
+| macOS — Intel | `ytdl-ui-desktop-macos-x64.zip` |
+
+It uses the web view built into the system, so it stays small. On Windows that's Microsoft Edge WebView2, which nearly every Windows 10/11 PC already has. On macOS, run `brew install ffmpeg` for merging and converting; Windows downloads it automatically. Settings and logs are kept in `%LOCALAPPDATA%\YTDL-UI\desktop` or `~/Library/Application Support/YTDL-UI/desktop`.
+
+### Supported platforms (server)
+
+The other downloads are the **server** edition, for sharing with your network or hosting for others.
+
+| Platform | Ready-made server | Docker | From source |
 |---|---|---|---|
 | Windows 10/11 (x64) | `ytdl-ui-windows-x64.exe` | ✓ (Docker Desktop) | `start.bat` |
 | Windows on ARM | `ytdl-ui-windows-arm64.exe` | | `start.bat` |
@@ -53,7 +67,7 @@ Then open **http://localhost:5000**.
 | FreeBSD, 32-bit Raspberry Pi, other Unix | | | `start.sh` |
 | Android ([Termux](https://termux.dev)) | | | `pkg install python ffmpeg nodejs` then `./start.sh` |
 
-The ready-made apps bundle Python and yt-dlp. On first start they create `data/` (and read an optional `config.ini`) **next to the executable**. If ffmpeg is missing, the Windows and Linux apps download a static build into `data/bin/` automatically; on macOS run `brew install ffmpeg`.
+The ready-made servers bundle Python and yt-dlp. On first start they create `data/` (and read an optional `config.ini`) **next to the executable**. If ffmpeg is missing, the Windows and Linux apps download a static build into `data/bin/` automatically; on macOS run `brew install ffmpeg`.
 
 <details>
 <summary>First launch on macOS / Windows shows a warning</summary>
@@ -236,7 +250,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 server.py            entry point
 ytdlui/              config, jobs, browser relay, updater, yt-dlp wrapper, Flask routes
 static/              index.html, css/, js/ (app.js UI · engine.js browser processing · ffmpeg-worker.js)
-packaging/           PyInstaller spec, build + smoke-test scripts for the standalone apps
+packaging/           PyInstaller specs, build + smoke-test scripts for the desktop app and standalone servers
 tests/               pytest suite
 ```
 

@@ -499,7 +499,18 @@ function triggerUrlDownload(url) {
   a.remove();
 }
 
+async function saveToDownloads(j) {
+  try {
+    const r = await api(`api/desktop/save/${j.id}`, { method: "POST" });
+    j.saved = true;
+    toast(`Saved “${r.name}”`, { label: "Open folder", run: () => api("api/desktop/open-folder", { method: "POST" }).catch(() => {}) });
+  } catch (e) { toast(e.message); }
+  renderJob(j);
+  persistServerJobs();
+}
+
 function saveJob(j) {
+  if (CONFIG.desktop) { saveToDownloads(j); return; }
   if (j.mode === "browser" && j.blob) saveBlob(j.blob, j.filename);
   else if (j.mode === "server") triggerUrlDownload(`api/jobs/${j.id}/file`);
   j.saved = true;
@@ -525,7 +536,7 @@ function applyServerState(j, d) {
   });
   if (!j.title && d.title) j.title = d.title;
   if (d.status === "done" && !wasDone && !j.saved) {
-    if (UI.autosave) { saveJob(j); toast(`Saving “${j.title || "download"}”`); }
+    if (UI.autosave) { saveJob(j); if (!CONFIG.desktop) toast(`Saving “${j.title || "download"}”`); }
     else toast(`“${j.title || "Download"}” is ready`, { label: "Save", run: () => saveJob(j) });
   }
   if (d.skipped && j.playlist && d.status === "done") j.note = `${d.skipped} item(s) couldn't be downloaded and were skipped.`;
@@ -1065,12 +1076,12 @@ function renderAdmin(st, jobList) {
       ))) : h("p", { text: "None right now." }),
     ),
     settingsSection(),
-    securitySection(st.security),
+    ...(st.security ? [securitySection(st.security)] : []),
     h("div", { class: "btn-row" },
       adminAction("Clear finished downloads", "api/admin/cleanup"),
-      adminAction("Restart server", "api/admin/restart", { confirmText: "Restart the server? Running downloads will be stopped.",
+      adminAction(CONFIG.desktop ? "Restart app" : "Restart server", "api/admin/restart", { confirmText: "Restart now? Running downloads will be stopped.",
         after: () => { alertBox($("admin-msg"), "info", "Restarting… the page will reload.", true); waitForRestart(); } }),
-      h("button", { class: "btn btn-small btn-secondary", type: "button", text: "Log out", onclick: async () => {
+      CONFIG.desktop ? null : h("button", { class: "btn btn-small btn-secondary", type: "button", text: "Log out", onclick: async () => {
         await api("api/admin/logout", { method: "POST" }).catch(() => {});
         CONFIG.auth.admin = false;
         CONFIG.auth.admin_setup = null;
@@ -1272,6 +1283,7 @@ async function init() {
     alertBox($("fetch-alert"), "error", "Couldn't reach the server. Is it running?");
     return;
   }
+  if (CONFIG.desktop) document.documentElement.dataset.desktop = "";
   engine = new BrowserEngine(CONFIG);
   S.processing = initialProcessing();
   $("version-badge").replaceChildren(h("span", { class: "msr", text: "bolt" }), `v${CONFIG.version} · yt-dlp ${CONFIG.ytdlp_version || "missing"}`);

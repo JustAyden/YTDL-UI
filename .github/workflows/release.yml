@@ -50,9 +50,36 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  desktop:
+    name: desktop-${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, os: windows-latest, ext: .exe }
+          - { target: macos-arm64, os: macos-latest,   ext: .zip }
+          - { target: macos-x64,   os: macos-15-intel, ext: .zip }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-desktop.txt pyinstaller pillow
+      - name: Build
+        run: python packaging/build.py --desktop
+      - name: Smoke test (opens the real window)
+        run: python packaging/smoke_test_desktop.py dist/ytdl-ui-desktop-${{ matrix.target }}${{ matrix.ext }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ytdl-ui-desktop-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
   release:
     name: Publish GitHub release
-    needs: binaries
+    needs: [binaries, desktop]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -81,6 +108,29 @@ jobs:
           name: YTDL-UI ${{ github.ref_name }}
           body_path: notes.md
           files: dist/*
+      # File names must never change (installed copies update by name), so say which is which with labels.
+      - name: Label the downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" \
+            --jq '.assets[] | "\(.id) \(.name)"' | while read -r id name; do
+            case "$name" in
+              ytdl-ui-desktop-*) kind="Desktop app"; rest="${name#ytdl-ui-desktop-}" ;;
+              ytdl-ui-*)         kind="Server";      rest="${name#ytdl-ui-}" ;;
+              *) continue ;;
+            esac
+            case "$rest" in
+              windows-x64*)   os="Windows (x64)" ;;
+              windows-arm64*) os="Windows (ARM)" ;;
+              macos-arm64*)   os="macOS (Apple silicon)" ;;
+              macos-x64*)     os="macOS (Intel)" ;;
+              linux-x64*)     os="Linux (x64)" ;;
+              linux-arm64*)   os="Linux (ARM)" ;;
+              *) os="$rest" ;;
+            esac
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$id" -f name="$name" -f label="$kind: $os" --silent
+          done
 
   docker:
     name: Docker image (amd64 + arm64)

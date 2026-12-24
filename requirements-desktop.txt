@@ -1,0 +1,4 @@
+# The desktop app: everything the server needs, plus a window using the OS's own web view.
+# (Linux also needs WebKitGTK and PyGObject from the distribution.)
+-r requirements.txt
+pywebview>=6,<7

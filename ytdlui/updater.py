@@ -37,7 +37,7 @@ from typing import Any, Callable
 
 from . import __version__
 from .config import APP_DIR, Settings
-from .ytdlp import FROZEN, IS_WINDOWS, YtDlp, managed_ytdlp_path, parse_ytdlp_version
+from .ytdlp import FROZEN, IS_WINDOWS, NO_WINDOW, YtDlp, managed_ytdlp_path, parse_ytdlp_version
 
 log = logging.getLogger("ytdlui")
 
@@ -235,7 +235,8 @@ class YtdlpUpdater:
                "--no-input", "yt-dlp[default]"]
         if self.s.ytdlp_channel == "nightly":
             cmd.insert(4, "--pre")
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=self.ytdlp.env())
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=self.ytdlp.env(),
+                           creationflags=NO_WINDOW)
         if r.returncode != 0:
             raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1][:300])
 
@@ -337,8 +338,11 @@ def install_ffmpeg(settings: Settings, progress: Callable[[int, int], None] | No
 
 
 # ── YTDL-UI ──────────────────────────────────────────────────────────────────
-def release_asset_name() -> str:
+def release_asset_name(desktop: bool = False) -> str:
+    # Installed copies find their update by this exact name, so never rename published ones.
     o, m = os_name(), machine()
+    if desktop:
+        return f"ytdl-ui-desktop-{o}-{m}" + {"windows": ".exe", "macos": ".zip"}.get(o, "")
     return f"ytdl-ui-{o}-{m}" + (".exe" if o == "windows" else "")
 
 
@@ -353,8 +357,9 @@ def install_method() -> str:
 
 
 class AppUpdater:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, desktop: bool = False):
         self.s = settings
+        self.desktop = desktop
         self.state_path = os.path.join(settings.data_path, "update-state.json")
         self.latest: dict[str, Any] | None = None
         self.checked_at: float | None = None
@@ -416,7 +421,9 @@ class AppUpdater:
             "checked_at": self.checked_at,
             "error": self.error,
             "method": method,
-            "can_apply": self.s.allow_web_update and method != "docker",
+            # A Mac app is a signed folder, not one file we can swap: link to the release instead.
+            "can_apply": (self.s.allow_web_update and method != "docker"
+                          and not (self.desktop and os_name() == "macos")),
         }
 
     def loop(self, stop: threading.Event) -> None:
@@ -437,6 +444,8 @@ class AppUpdater:
             if method == "docker":
                 return {"ok": False, "message": "Running in Docker: pull the new image and recreate "
                                                 "the container (docker compose pull && docker compose up -d)."}
+            if self.desktop and os_name() == "macos":
+                return {"ok": False, "message": "Download the new version from the release page."}
             st = self.check()
             if method != "git" and not st["update_available"]:
                 return {"ok": True, "message": f"Already on the latest version ({__version__}).", "restart": False}
@@ -497,7 +506,7 @@ class AppUpdater:
     def _apply_binary(self) -> str:
         assert self.latest
         assets = self.latest.get("assets") or {}
-        name = release_asset_name()
+        name = release_asset_name(self.desktop)
         if name not in assets:
             raise RuntimeError(f"This release has no build for {os_name()} {machine()} ({name}).")
         sums_name = next((n for n in assets if n.upper().startswith("SHA256SUMS")), None)

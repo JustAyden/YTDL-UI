@@ -17,6 +17,8 @@ troubleshooting see the [README](README.md).
 
 ## Windows
 
+*Only using it yourself? Get the [desktop app](README.md#desktop-app) instead; it needs no setup.*
+
 **Easiest:** download `ytdl-ui-windows-x64.exe` (or `-arm64.exe` for ARM laptops) from the
 [latest release](https://github.com/JustAyden/YTDL-UI/releases/latest), put it in its own folder
 and double-click it. A console window shows the log and your browser opens at
