@@ -99,6 +99,27 @@ def test_cancel_running_job(client):
     assert jid not in svc.jobs._jobs and job.status == "cancelled"   # process killed, files gone
 
 
+def test_cancel_while_ytdlp_is_starting(client, monkeypatch):
+    from ytdlui import jobs
+    svc = client.application.extensions["ytdlui"]
+    real, started = jobs.subprocess.Popen, []
+
+    def popen(cmd, *a, **kw):
+        proc = real(cmd, *a, **kw)
+        if "https://example.com/slow" in cmd:       # cancelled before the job knows its process
+            started.append(proc)
+            svc.jobs.remove(next(iter(svc.jobs._jobs)))
+        return proc
+
+    monkeypatch.setattr(jobs.subprocess, "Popen", popen)
+    client.post("/api/jobs", json={"url": "https://example.com/slow", "format": "mp4"})
+    for _ in range(200):
+        if started and not svc.jobs._jobs:
+            break
+        time.sleep(0.05)
+    assert started and not svc.jobs._jobs and started[0].poll() is not None
+
+
 def test_per_client_limit(settings, monkeypatch):
     import ytdlui.security as sec
     monkeypatch.setattr(sec, "resolve_host", lambda h, p: ["93.184.216.34"])

@@ -402,6 +402,8 @@ class JobManager:
             self._finish(job, "error", stage="Failed", error=f"Couldn't start yt-dlp: {exc}")
             return
         job.proc = proc
+        if job.cancel_event.is_set() or self._stop.is_set():    # while it was starting, so nothing stopped it
+            _kill_tree(proc)
 
         timeout = self.s.job_timeout_minutes * 60
         timer = threading.Timer(timeout, lambda: (job.log.append("[timeout]"), _kill_tree(proc))) if timeout > 0 else None

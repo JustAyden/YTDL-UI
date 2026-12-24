@@ -345,7 +345,8 @@ def release_asset_name(desktop: bool = False) -> str:
     if desktop:
         # Go by what this copy was built for, not the PC: the ARM app can't run on older ARM Windows,
         # so an x64 copy there must stay x64.
-        m = {"win-amd64": "x64", "win-arm64": "arm64"}.get(sysconfig.get_platform(), m)
+        if o == "windows":
+            m = {"win-amd64": "x64", "win-arm64": "arm64"}.get(sysconfig.get_platform(), m)
         return f"ytdl-ui-desktop-{o}-{m}" + {"windows": ".exe", "macos": ".zip"}.get(o, "")
     return f"ytdl-ui-{o}-{m}" + (".exe" if o == "windows" else "")
 
