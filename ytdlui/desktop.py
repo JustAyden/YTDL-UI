@@ -295,12 +295,10 @@ def main(argv: list[str] | None = None) -> int:
     os.makedirs(data_path, exist_ok=True)
     _setup_logging(data_path)
     if args.self_test:      # if anything hangs from here until the process is gone, say where
-        import atexit
         import faulthandler
         global _hang_log
         _hang_log = open(os.path.join(data_path, "hang.log"), "w", encoding="utf-8")
         faulthandler.dump_traceback_later(60, exit=False, file=_hang_log)
-        atexit.register(log.info, "Python is exiting")
         log.info("Self-test starting")
     instance = Instance(data_path)
     if not instance.acquire(wait=30 if args.relaunched else 0):
@@ -403,5 +401,22 @@ def _run(args: Any, data_path: str, instance: Instance, started: float) -> int:
     return 0
 
 
+def run() -> None:
+    """main(), then end the process.
+
+    If the window closes just as its page finishes loading, pywebview leaves a thread waiting for an
+    answer that never comes, and a normal exit would wait for that thread forever. main() has already
+    stopped downloads and released the lock by now, so nothing is lost by not waiting.
+    """
+    if sys.argv[1:2] == ["--run-ytdlp"]:
+        sys.exit(main())
+    code = main()
+    logging.shutdown()
+    for stream in (sys.stdout, sys.stderr):
+        if stream:      # None in windowed builds
+            stream.flush()
+    os._exit(code)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    run()

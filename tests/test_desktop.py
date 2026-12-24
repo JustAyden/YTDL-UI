@@ -131,3 +131,16 @@ def test_editions_update_from_their_own_file(settings, monkeypatch):
     assert AppUpdater(settings).status()["can_apply"]
     assert not AppUpdater(settings, desktop=True).status()["can_apply"]
     assert not AppUpdater(settings, desktop=True).apply()["ok"]
+
+
+def test_exit_does_not_wait_for_a_stuck_window_thread():
+    import subprocess
+    import sys
+    code = ("import threading\n"
+            "from ytdlui import desktop\n"
+            "def main():\n"
+            "    threading.Thread(target=threading.Event().wait).start()\n"
+            "    return 3\n"
+            "desktop.main = main\n"
+            "desktop.run()\n")
+    assert subprocess.run([sys.executable, "-c", code], timeout=20).returncode == 3
