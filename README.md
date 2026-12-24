@@ -47,6 +47,7 @@ Just want it on your own computer? The desktop app opens in its own window, with
 | Platform | Download |
 |---|---|
 | Windows 10/11 | `ytdl-ui-desktop-windows-x64.exe` |
+| Windows on ARM (11 22H2 or newer) | `ytdl-ui-desktop-windows-arm64.exe` |
 | macOS — Apple Silicon | `ytdl-ui-desktop-macos-arm64.zip` (unzip, then move to Applications) |
 | macOS — Intel | `ytdl-ui-desktop-macos-x64.zip` |
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.6.1] — unreleased
+
+### New
+- **Native Windows ARM desktop app** (`ytdl-ui-desktop-windows-arm64.exe`), so ARM PCs no longer have to
+  run the x64 one under emulation. It needs Windows 11 22H2 or newer; on older versions, use the x64 app.
+
+### Known issues
+- **The desktop app uses a lot of memory**: around 225 MB while idle in our testing on Windows x64, and
+  170 MB on Windows ARM. Most of it is the system's web view, which draws the interface.
+- **macOS needs ffmpeg installed separately** (`brew install ffmpeg`). On Intel Macs Homebrew compiles
+  it, which can take an hour or more; the README has a quicker way.
+
 ## [2.6.0] — 2026-12-24
 
 ### New

@@ -144,3 +144,12 @@ def test_exit_does_not_wait_for_a_stuck_window_thread():
             "desktop.main = main\n"
             "desktop.run()\n")
     assert subprocess.run([sys.executable, "-c", code], timeout=20).returncode == 3
+
+
+def test_x64_app_on_an_arm_pc_stays_x64(monkeypatch):
+    monkeypatch.setattr(updater.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(updater.platform, "machine", lambda: "ARM64")
+    for built_for, name in (("win-amd64", "ytdl-ui-desktop-windows-x64.exe"),
+                            ("win-arm64", "ytdl-ui-desktop-windows-arm64.exe")):
+        monkeypatch.setattr(updater.sysconfig, "get_platform", lambda p=built_for: p)
+        assert release_asset_name(desktop=True) == name
